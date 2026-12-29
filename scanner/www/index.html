@@ -3055,5 +3055,38 @@ function finalizeBoardVerification() {
 
 
 
+
+<script>
+/* MISE À JOUR AUTOMATIQUE : au démarrage, l'appli compare sa version à la dernière publiée sur GitHub.
+   APP_BUILD est remplacé à la construction de l'APK (GitHub Actions) par l'identifiant du commit. */
+const APP_BUILD = "dev";
+(function checkForUpdate() {
+    const label = document.getElementById("version-28-12");
+    if (label && APP_BUILD !== "dev") label.textContent += " — build " + APP_BUILD;
+    if (APP_BUILD === "dev" || !navigator.onLine) return;   // test sur PC ou hors ligne : rien à faire
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
+    fetch("https://api.github.com/repos/slayer17/spacelab/releases/tags/apk-latest", { signal: ctl.signal, cache: "no-store" })
+        .then(r => r.ok ? r.json() : null)
+        .then(rel => {
+            if (!rel || !rel.target_commitish) return;
+            const latest = String(rel.target_commitish).slice(0, 7);
+            if (latest === APP_BUILD) return;                   // déjà à jour
+            const asset = (rel.assets || []).find(a => /\.apk$/i.test(a.name));
+            if (!asset) return;
+            const bar = document.createElement("div");
+            bar.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:5000;background:#1d4ed8;color:#fff;padding:8px 12px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;";
+            bar.innerHTML = '<span>🔔 Nouvelle version disponible</span>';
+            const go = document.createElement("button");
+            go.textContent = "⬇️ Télécharger"; go.style.cssText = "background:#fff;color:#1d4ed8;border:0;border-radius:6px;padding:6px 12px;font-weight:bold;";
+            go.onclick = () => { window.location.href = asset.browser_download_url; };
+            const no = document.createElement("button");
+            no.textContent = "Plus tard"; no.style.cssText = "background:transparent;color:#fff;border:1px solid #fff;border-radius:6px;padding:6px 10px;";
+            no.onclick = () => bar.remove();
+            bar.appendChild(go); bar.appendChild(no);
+            document.body.appendChild(bar);
+        })
+        .catch(() => {});   // pas de réseau / GitHub injoignable : on ignore en silence
+})();
+</script>
 </body>
 </html>

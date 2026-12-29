@@ -30,6 +30,9 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Inscrire le numéro de version dans l'appli (pour la mise à jour automatique)
+        run: sed -i "s/const APP_BUILD = \"dev\";/const APP_BUILD = \"${GITHUB_SHA::7}\";/" www/index.html
+
       - name: Installer les dépendances et copier l'appli web dans le projet Android
         run: |
           npm ci
