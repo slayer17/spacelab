@@ -114,7 +114,7 @@ body.calib-fs #boardCalibSection .buttons button { font-size: 12px; padding: 7px
 </style>
 </head>
 <body>
-<div id="version-28-12" style="font-size:10px;color:#999;text-align:right;">VERSION MAGIC (test) 29/12 17h20 — mise à jour dans l'appli, case vide fiabilisée, export JSON téléphone — correctif boutons/recommencer — présélection rapide — contrôle unique cartes Lab + Projets</div>
+<div id="version-28-12" style="font-size:10px;color:#999;text-align:right;">VERSION MAGIC (test) 29/12 17h10 HD — mise à jour dans l'appli, case vide fiabilisée, export JSON téléphone — correctif boutons/recommencer — présélection rapide — contrôle unique cartes Lab + Projets</div>
 
 <h1>SpaceLab — Scanner de Station</h1>
 <h2>10 cartes, l'une après l'autre. Reconnaissance automatique (ORB) + correction rapide si besoin.</h2>
@@ -2258,6 +2258,7 @@ async function analyzeCanvasDirect(canvas) {
 startBoardAutoCameraBtn.onclick = async () => {
     try {
         const constraints = [
+            { facingMode: "environment", width: { ideal: 3840 }, height: { ideal: 2160 } },
             { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
             { facingMode: "environment" },
             { video: true }
@@ -2307,10 +2308,28 @@ async function captureAndAnalyzeFromGuide() {
             new Promise(resolve => setTimeout(resolve, 3000)),
         ]);
     }
-    const canvas = document.createElement("canvas");
+    let canvas = document.createElement("canvas");
     canvas.width = boardGuideVideo.videoWidth;
     canvas.height = boardGuideVideo.videoHeight;
     canvas.getContext("2d").drawImage(boardGuideVideo, 0, 0, canvas.width, canvas.height);
+
+    // Mode HD : vraie photo pleine résolution du capteur (comme l'appareil photo du téléphone),
+    // bien plus nette et lumineuse qu'une image extraite de la vidéo. Repli sur l'image vidéo si indisponible.
+    try {
+        const track = boardGuideStream && boardGuideStream.getVideoTracks()[0];
+        if (track && typeof ImageCapture !== "undefined") {
+            const ic = new ImageCapture(track);
+            let opts = {};
+            try { const pc = await ic.getPhotoCapabilities(); if (pc.imageWidth && pc.imageHeight) opts = { imageWidth: pc.imageWidth.max, imageHeight: pc.imageHeight.max }; } catch (e) {}
+            const blob = await Promise.race([ic.takePhoto(opts), new Promise((_, rej) => setTimeout(() => rej(new Error("délai")), 8000))]);
+            const bmp = await createImageBitmap(blob);
+            const k = Math.min(1, 3600 / Math.max(bmp.width, bmp.height));   // plafond pour rester fluide
+            const hd = document.createElement("canvas");
+            hd.width = Math.round(bmp.width * k); hd.height = Math.round(bmp.height * k);
+            hd.getContext("2d").drawImage(bmp, 0, 0, hd.width, hd.height);
+            if (hd.width * hd.height > canvas.width * canvas.height) canvas = hd;
+        }
+    } catch (e) { console.warn("Photo HD indisponible, image vidéo utilisée :", e); }
 
     await stopBoardGuideCamera();
     boardAutoSection.style.display = "none";
