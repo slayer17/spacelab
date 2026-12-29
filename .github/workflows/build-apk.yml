@@ -1,0 +1,68 @@
+name: Construire l'APK SpaceLab Magic
+
+on:
+  push:
+    paths:
+      - "scanner/**"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scanner
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: scanner/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Installer les dépendances et copier l'appli web dans le projet Android
+        run: |
+          npm ci
+          npx cap sync android
+
+      # Clé de signature de TEST (clé "debug" standard, mot de passe public "android").
+      # Elle sert uniquement à ce que chaque nouvel APK se mette à jour PAR-DESSUS le précédent.
+      - name: Installer la clé de signature de test
+        run: |
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+
+      - name: Construire l'APK
+        working-directory: scanner/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renommer l'APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "SpaceLab-Magic.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpaceLab-Magic-apk
+          path: scanner/SpaceLab-Magic.apk
+
+      # Publie l'APK sur une page "Release" (téléchargeable directement depuis le téléphone)
+      - name: Publier l'APK (Release "apk-latest")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest "SpaceLab-Magic.apk" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "SpaceLab Magic — dernier APK" \
+            --notes "APK construit automatiquement depuis le commit ${GITHUB_SHA::7} (branche ${GITHUB_REF_NAME})."
