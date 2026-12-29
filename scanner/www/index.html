@@ -114,7 +114,7 @@ body.calib-fs #boardCalibSection .buttons button { font-size: 12px; padding: 7px
 </style>
 </head>
 <body>
-<div id="version-28-12" style="font-size:10px;color:#999;text-align:right;">VERSION MAGIC (test) 29/12 16h15 — case vide fiabilisée, export JSON téléphone — correctif boutons/recommencer — présélection rapide — contrôle unique cartes Lab + Projets</div>
+<div id="version-28-12" style="font-size:10px;color:#999;text-align:right;">VERSION MAGIC (test) 29/12 16h30 — mise à jour dans l'appli, case vide fiabilisée, export JSON téléphone — correctif boutons/recommencer — présélection rapide — contrôle unique cartes Lab + Projets</div>
 
 <h1>SpaceLab — Scanner de Station</h1>
 <h2>10 cartes, l'une après l'autre. Reconnaissance automatique (ORB) + correction rapide si besoin.</h2>
@@ -3113,7 +3113,17 @@ const APP_BUILD = "dev";
             bar.innerHTML = '<span>🔔 Nouvelle version disponible</span>';
             const go = document.createElement("button");
             go.textContent = "⬇️ Télécharger"; go.style.cssText = "background:#fff;color:#1d4ed8;border:0;border-radius:6px;padding:6px 12px;font-weight:bold;";
-            go.onclick = () => { window.location.href = asset.browser_download_url; };
+            window.majEtat = (etat, pc, msg) => {
+                if (etat === "dl") go.textContent = "⬇️ Téléchargement " + pc + " %";
+                else if (etat === "installe") go.textContent = "✅ Confirme l'installation";
+                else if (etat === "erreur") { go.disabled = false; go.textContent = "⬇️ Réessayer"; alert("Mise à jour impossible : " + msg); }
+            };
+            go.onclick = () => {
+                // Dans l'appli Android : téléchargement + installation directement (comme Demeures).
+                // Sur navigateur : simple téléchargement du fichier.
+                if (window.AndroidMaj && window.AndroidMaj.installer) { go.disabled = true; go.textContent = "⬇️ Téléchargement…"; window.AndroidMaj.installer(asset.browser_download_url); }
+                else window.location.href = asset.browser_download_url;
+            };
             const no = document.createElement("button");
             no.textContent = "Plus tard"; no.style.cssText = "background:transparent;color:#fff;border:1px solid #fff;border-radius:6px;padding:6px 10px;";
             no.onclick = () => bar.remove();
