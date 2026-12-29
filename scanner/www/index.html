@@ -114,7 +114,7 @@ body.calib-fs #boardCalibSection .buttons button { font-size: 12px; padding: 7px
 </style>
 </head>
 <body>
-<div id="version-28-12" style="font-size:10px;color:#999;text-align:right;">VERSION MAGIC (test) 29/12 10h15 — correctif boutons/recommencer — présélection rapide — contrôle unique cartes Lab + Projets</div>
+<div id="version-28-12" style="font-size:10px;color:#999;text-align:right;">VERSION MAGIC (test) 29/12 16h15 — case vide fiabilisée, export JSON téléphone — correctif boutons/recommencer — présélection rapide — contrôle unique cartes Lab + Projets</div>
 
 <h1>SpaceLab — Scanner de Station</h1>
 <h2>10 cartes, l'une après l'autre. Reconnaissance automatique (ORB) + correction rapide si besoin.</h2>
@@ -1431,15 +1431,49 @@ function exportResultsJson() {
         })),
     };
 
-    const blob = new Blob([JSON.stringify(summary, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `spacelab_scan_${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const text = JSON.stringify(summary, null, 2);
+    const fileName = `spacelab_scan_${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+    const blob = new Blob([text], { type: "application/json" });
+    // 1) Téléphone : feuille de partage Android (enregistrer / envoyer le fichier)
+    try {
+        const file = new File([blob], fileName, { type: "application/json" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator.share({ files: [file], title: "Scan SpaceLab" }).catch(() => showJsonFallback(text, fileName, blob));
+            return;
+        }
+    } catch (e) { /* on passe au plan B */ }
+    showJsonFallback(text, fileName, blob);
+}
+// Plan B (appli Android / navigateur sans partage de fichier) : le texte s'affiche,
+// avec un bouton « Copier » ; le téléchargement classique est aussi tenté.
+function showJsonFallback(text, fileName, blob) {
+    try {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = fileName;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { /* ignoré */ }
+    let box = document.getElementById("jsonFallbackBox");
+    if (!box) {
+        box = document.createElement("div");
+        box.id = "jsonFallbackBox";
+        box.style.cssText = "position:fixed; left:5%; right:5%; top:8%; bottom:8%; z-index:5000; background:white; border:2px solid #2563eb; border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; box-shadow:0 0 0 100vmax rgba(0,0,0,.5);";
+        box.innerHTML = '<div style="font-weight:bold;">Résumé du scan (JSON)</div>' +
+            '<textarea id="jsonFallbackText" readonly style="flex:1; font-family:monospace; font-size:11px;"></textarea>' +
+            '<div style="display:flex; gap:8px;"><button id="jsonCopyBtn" style="flex:1; padding:12px; font-size:15px;">📋 Copier</button>' +
+            '<button id="jsonCloseBtn" style="flex:1; padding:12px; font-size:15px;">Fermer</button></div>';
+        document.body.appendChild(box);
+        document.getElementById("jsonCloseBtn").onclick = () => { box.style.display = "none"; };
+    }
+    box.style.display = "flex";
+    const ta = document.getElementById("jsonFallbackText");
+    ta.value = text;
+    document.getElementById("jsonCopyBtn").onclick = async () => {
+        try { await navigator.clipboard.writeText(text); }
+        catch (e) { ta.focus(); ta.select(); try { document.execCommand("copy"); } catch (e2) {} }
+        document.getElementById("jsonCopyBtn").textContent = "✅ Copié";
+    };
 }
 document.getElementById("exportJsonBtn").onclick = exportResultsJson;
 
@@ -2840,8 +2874,9 @@ async function detectMultipleCardsORB(boardCanvas, manualCaps) {
         const best = Math.max(...scoreMatrix[si]);
         const colorFrac = slotColorFrac(slot);
         console.log(`COLOR ${slot.id} best=${best} colorFrac=${colorFrac.toFixed(2)}`);
-        if (best >= EMPTY_THRESHOLD) occupied.push(si);
-        else console.log(`Slot ${slot.id}: probablement vide (score=${best})`);
+        // Table nue / fond gris sans couleur de carte => vide, même si le score ORB est bruité.
+        if (best >= EMPTY_THRESHOLD && colorFrac >= 0.05) occupied.push(si);
+        else console.log(`Slot ${slot.id}: probablement vide (score=${best}, couleur=${colorFrac.toFixed(2)})`);
     });
 
     // --- Étape 6 : affectation globale optimale cases occupées -> cartes (uniques).
